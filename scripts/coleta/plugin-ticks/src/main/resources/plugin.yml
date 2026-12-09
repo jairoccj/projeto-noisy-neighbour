@@ -1,0 +1,5 @@
+name: TickMetrics
+version: 1.0.0
+main: br.projeto.tickmetrics.TickMetricsPlugin
+api-version: 1.16
+description: Registra duracao individual dos ticks para o experimento noisy neighbor

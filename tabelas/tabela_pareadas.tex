@@ -1,0 +1,32 @@
+\begin{table}[htbp]
+\centering
+\caption{Comparações pareadas planejadas (Wilcoxon bilateral) com valores-$p$ ajustados pelo método de Holm. A diferença é a média de A menos B entre os dez blocos.}
+\label{tab:pareadas}
+\small
+\begin{tabular}{llrr}
+\toprule
+Métrica & Comparação & Diferença média (A--B) & $p_{\mathrm{Holm}}$ \\
+\midrule
+Mediana (ms) & B--P50 & 1,013 & 0,0117 \\
+Mediana (ms) & B--P75 & 1,064 & 0,0117 \\
+Mediana (ms) & B--P100 & 0,991 & 0,0117 \\
+Mediana (ms) & P50--M50 & -0,497 & 0,0176 \\
+Mediana (ms) & P75--M75 & -0,227 & 0,0742 \\
+Mediana (ms) & P100--M75 & -0,154 & 0,3223 \\
+\addlinespace
+p95 (ms) & B--P50 & 1,212 & 0,0117 \\
+p95 (ms) & B--P75 & 1,341 & 0,0117 \\
+p95 (ms) & B--P100 & 0,780 & 0,3359 \\
+p95 (ms) & P50--M50 & -0,974 & 0,5508 \\
+p95 (ms) & P75--M75 & -0,860 & 0,3359 \\
+p95 (ms) & P100--M75 & -0,300 & 0,9219 \\
+\addlinespace
+ISR ($\times 10^{-3}$) & B--P50 & 1,5007 & 0,0117 \\
+ISR ($\times 10^{-3}$) & B--P75 & 1,3966 & 0,0117 \\
+ISR ($\times 10^{-3}$) & B--P100 & 2,0340 & 0,0117 \\
+ISR ($\times 10^{-3}$) & P50--M50 & -0,4813 & 0,0977 \\
+ISR ($\times 10^{-3}$) & P75--M75 & 0,0325 & 0,8457 \\
+ISR ($\times 10^{-3}$) & P100--M75 & -0,6049 & 0,0410 \\
+\bottomrule
+\end{tabular}
+\end{table}

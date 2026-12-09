@@ -1,0 +1,524 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage{graphicx,url}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath}
+\usepackage{booktabs}
+
+\sloppy
+
+\title{Avaliação do Impacto de Noisy Neighbors sobre o Desempenho de um Servidor Minecraft Containerizado}
+
+\author{Jairo Costa da Cunha Júnior\inst{1}, Vitor Igor Lessa da Costa\inst{1}}
+
+\address{
+Unidade Acadêmica de Informação e Comunicação\\
+Curso de Bacharelado em Engenharia de Software\\
+Instituto Federal da Paraíba -- João Pessoa-PB -- Brasil
+\email{jairo.junior@academico.ifpb.edu.br, vitor.lessa@academico.ifpb.edu.br}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This paper evaluates CPU contention from a synthetic noisy neighbor on a containerized Minecraft server and examines CPU quotas as mitigation. The experiment used Paper 1.16.4, Java 11, Docker, and cgroups v2 on one Linux host. Six conditions were executed ten times each in randomized blocks, with 120 s warm-up and 420 s measurement. The 60 runs produced 505,320 tick records and 66,791 system samples. Friedman tests found differences among conditions, but the results did not confirm generalized tick degradation under load or consistent application-level benefits from CPU quotas.
+\end{abstract}
+
+\begin{resumo}
+Este trabalho avalia a competição por CPU causada por um vizinho ruidoso sintético em um servidor Minecraft containerizado e examina quotas de CPU como mitigação. O experimento utilizou Paper 1.16.4, Java 11, Docker e cgroups v2 em um hospedeiro Linux. Seis condições foram executadas dez vezes cada, em blocos aleatorizados, com 120 s de aquecimento e 420 s de medição. As 60 execuções produziram 505.320 registros de ticks e 66.791 amostras do sistema. Embora os testes de Friedman tenham identificado diferenças entre condições, os resultados não confirmaram degradação generalizada dos ticks sob carga nem benefício consistente das quotas para a aplicação.
+\end{resumo}
+
+\keywords{noisy neighbor, contêineres, cgroups v2, Minecraft, desempenho, variabilidade}
+
+\section{Introdução}
+
+A consolidação de aplicações em ambientes compartilhados permite utilizar melhor os recursos computacionais, mas também pode produzir interferência entre cargas de trabalho. Esse fenômeno, conhecido como \textit{noisy neighbor}, ocorre quando uma aplicação utiliza recursos compartilhados de forma a prejudicar o desempenho de outra aplicação que executa no mesmo ambiente \cite{medel2023,volpert2025}.
+
+Em ambientes containerizados, mecanismos de isolamento e controle de recursos são utilizados para reduzir esse tipo de interferência. No Linux, o \textit{cgroups v2} permite estabelecer limites para recursos como CPU, enquanto mecanismos de monitoramento possibilitam observar a pressão exercida sobre o sistema \cite{linuxcgroup}.
+
+Este trabalho avalia experimentalmente os efeitos da competição por CPU causada por um \textit{noisy neighbor} sobre o desempenho de um servidor Minecraft containerizado e examina a eficácia de uma política de limitação de CPU. O foco está na duração individual dos \textit{ticks}, em sua variabilidade e na relação dessas métricas com indicadores de utilização e pressão de CPU.
+
+A questão de pesquisa e a hipótese investigada são:
+
+\begin{quote}
+\textbf{RQ:} Como a concorrência por CPU causada por um \textit{noisy neighbor} afeta o desempenho e a estabilidade dos \textit{ticks} de um servidor Minecraft containerizado, e em que medida a limitação de CPU reduz esse efeito?
+\end{quote}
+
+\begin{quote}
+\textbf{H:} O aumento da concorrência por CPU elevará a duração e a variabilidade dos \textit{ticks}, enquanto a aplicação de um limite de CPU ao \textit{noisy neighbor} reduzirá essa interferência.
+\end{quote}
+
+Os resultados apresentados neste artigo correspondem à campanha definitiva executada em 3 de novembro de 2026. A campanha foi concluída com dez repetições de cada uma das seis condições experimentais. A análise considera cada execução como unidade experimental, evitando tratar os milhares de \textit{ticks} registrados em uma mesma execução como repetições estatísticas independentes.
+
+\section{Fundamentação Teórica}
+
+\subsection{Noisy Neighbors e Isolamento de Recursos}
+
+Em sistemas compartilhados, aplicações podem disputar recursos do sistema operacional mesmo quando executam em containers distintos. A interferência pode ocorrer, entre outros fatores, pela competição por CPU, memória ou operações de entrada e saída \cite{medel2023}.
+
+Neste trabalho, considera-se especificamente a competição por CPU entre tarefas. O escalonador do sistema operacional determina quando cada tarefa pode executar e, diante de maior demanda concorrente, tarefas associadas ao servidor podem permanecer mais tempo aguardando execução. Esse comportamento pode se refletir no tempo necessário para processar os \textit{ticks}.
+
+Para reproduzir esse cenário de forma controlada, o \textit{noisy neighbor} foi representado por uma carga sintética executada com \texttt{stress-ng}, enquanto o servidor Minecraft foi a aplicação observada. A comparação entre diferentes níveis de demanda permite relacionar o aumento da carga concorrente a possíveis alterações na duração e na variabilidade dos \textit{ticks}.
+
+\subsection{Containers e cgroups}
+
+Containers utilizam os recursos do sistema operacional do hospedeiro de forma compartilhada. O \textit{cgroups v2} permite agrupar processos e aplicar mecanismos de controle sobre seus recursos, incluindo limites de CPU por meio do arquivo \texttt{cpu.max} \cite{linuxcgroup}.
+
+A mitigação avaliada neste trabalho consiste em limitar a quantidade de CPU disponível ao \textit{noisy neighbor}, mantendo a aplicação-alvo no mesmo ambiente de execução. O limite de CPU é expresso como uma cota de tempo de execução por período. Assim, o contêiner pode continuar solicitando processamento, mas sua utilização fica limitada ao orçamento definido.
+
+\subsection{Desempenho de Servidores Minecraft}
+
+Servidores Minecraft realizam seu processamento principal em ciclos de \textit{ticks}. Em uma execução nominal de 20 TPS, cada \textit{tick} dispõe de aproximadamente 50 ms para ser processado. Quando a duração ultrapassa esse período, o servidor deixa de cumprir a frequência nominal de atualização, podendo apresentar atrasos perceptíveis.
+
+O \textit{Meterstick} utiliza a duração dos \textit{ticks}, sua distribuição e métricas de variabilidade para caracterizar o desempenho de servidores Minecraft-like \cite{eickhoff2023}. Neste trabalho, essas ideias são utilizadas como base para a avaliação da aplicação, com ênfase na duração individual e no \textit{Instability Ratio} (ISR).
+
+\subsection{Observabilidade}
+
+Além das métricas da aplicação, informações do sistema operacional permitem relacionar alterações de desempenho à competição por CPU. Neste experimento foram coletadas utilização de CPU, memória disponível, atividade de \textit{swap}, pressão de recursos por meio de PSI e estatísticas dos \textit{cgroups}. Essas métricas ajudam a verificar se a carga sintética foi efetivamente aplicada e se os limites configurados foram respeitados.
+
+A observação dos eventos de escalonamento por eBPF, como \texttt{sched\_wakeup} e \texttt{sched\_switch}, havia sido prevista no planejamento metodológico \cite{volpert2025}. Entretanto, essa instrumentação não foi integrada à campanha definitiva. Portanto, os resultados não incluem uma medida direta do tempo de espera da thread principal do Minecraft na fila de execução da CPU.
+
+\section{Trabalhos Relacionados}
+
+O fenômeno de interferência entre aplicações que compartilham recursos é discutido na literatura sobre consolidação e isolamento de cargas em ambientes virtualizados e containerizados. Os trabalhos considerados no planejamento deste estudo fornecem a motivação para investigar a competição por CPU e o uso de mecanismos de controle de recursos, como os disponíveis em \textit{cgroups} \cite{medel2023,linuxcgroup}.
+
+Mais diretamente relacionado ao domínio da aplicação, Eickhoff, Donkervliet e Iosup propõem o \textit{Meterstick}, um benchmark para avaliar a variabilidade de desempenho em jogos do tipo Minecraft. O trabalho caracteriza cargas originadas do ambiente, como fazendas automatizadas e construções simuladas, que podem continuar produzindo processamento mesmo sem a presença de jogadores. Também apresenta o ISR, uma métrica normalizada baseada na diferença entre a duração de \textit{ticks} consecutivos \cite{eickhoff2023}.
+
+A presente avaliação adota um cenário ambiental inspirado no \textit{Farm workload} e utiliza a duração dos \textit{ticks} e o ISR como métricas de aplicação. Entretanto, o objetivo experimental é distinto: em vez de comparar diferentes mundos ou provedores de hospedagem, investiga-se a interferência de uma carga sintética de CPU executada em outro container e o efeito de limitar sua utilização por meio do \textit{cgroups v2}. Medel et al. propõem um modelo baseado em análise fatorial confirmatória para estimar interferência entre serviços co-hospedados em containers, considerando CPU, memória e E/S; o foco está em caracterizar e prever o efeito agregado sobre o tempo de execução. Neste artigo, a análise é mais específica: observa-se a duração de \textit{ticks} de uma aplicação de jogo e varia-se a carga concorrente de CPU.
+
+Volpert et al. apresentam uma abordagem de detecção de \textit{noisy neighbors} em \textit{cgroups} com isolamento de CPU baseada em instrumentação eBPF do escalonador, usando latências de escalonamento e frequências de preempção. A relação com o presente estudo é direta, pois evidencia a importância de observar o escalonador quando métricas agregadas de CPU não explicam o comportamento da aplicação. Contudo, como os eventos eBPF não foram coletados aqui, essa técnica não pode ser usada para sustentar conclusões causais neste experimento \cite{volpert2025}.
+
+\section{Metodologia Experimental}
+
+\subsection{Visão Geral}
+
+O experimento foi conduzido em um único hospedeiro Linux, utilizando containers Docker para executar o servidor Minecraft e o \textit{noisy neighbor}. O servidor Minecraft e a carga sintética compartilharam o conjunto de CPUs lógicos \texttt{0,1}. Os demais CPUs do hospedeiro permaneceram disponíveis para o sistema operacional e para tarefas auxiliares de monitoramento. A Figura~\ref{fig:arquitetura} apresenta a arquitetura experimental. O trabalhador do \texttt{stress-ng} não foi fixado individualmente a um dos dois CPUs; portanto, embora compartilhasse o mesmo conjunto de CPUs do servidor, o escalonador podia executar os dois processos em CPUs lógicos distintos. O desenho produziu competição no conjunto compartilhado, mas não forçou contenção contínua no mesmo CPU lógico.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\linewidth]{figuras/arquitetura_experimental_real.pdf}
+    \caption{Arquitetura e instrumentação efetivamente utilizadas na campanha definitiva. A instrumentação eBPF foi planejada, mas não foi coletada.}
+    \label{fig:arquitetura}
+\end{figure}
+
+A mitigação foi realizada por meio do mecanismo \texttt{cpu.max} do \textit{cgroups v2}, aplicado ao container do \textit{noisy neighbor}. Dessa forma, foram comparados o desempenho do servidor sem perturbação, sob diferentes intensidades de concorrência e sob a aplicação de limites de CPU.
+
+\subsection{Ambiente Experimental}
+
+A Tabela~\ref{tab:ambiente} apresenta a configuração observada no ambiente utilizado na campanha definitiva.
+
+\begin{table}[ht]
+\centering
+\caption{Configuração do ambiente experimental}
+\label{tab:ambiente}
+\begin{tabular}{ll}
+\hline
+\textbf{Item} & \textbf{Configuração} \\
+\hline
+CPU & AMD Ryzen 7 5700G, 8 núcleos / 16 threads \\
+Memória do hospedeiro & 15 GiB \\
+Limite do container Minecraft & 7 GiB \\
+Limite do container noisy neighbor & 1 GiB \\
+Sistema operacional & Ubuntu 26.04 LTS \\
+Kernel & Linux 7.0.0-38-generic \\
+Docker Engine & 29.7.2 \\
+Docker Compose & 5.4.0 \\
+Cgroups & v2, driver systemd \\
+CPUs experimentais & CPUs lógicos 0 e 1 \\
+Java & OpenJDK 11.0.32.1 \\
+Servidor & Paper git-Paper-416 (Minecraft 1.16.4) \\
+Heap da JVM & \texttt{-Xms2G -Xmx5G} \\
+\hline
+\end{tabular}
+\end{table}
+
+O limite de memória do container Minecraft foi de 7 GiB, enquanto o container do \textit{noisy neighbor} foi limitado a 1 GiB. A heap da JVM foi configurada com tamanho inicial de 2 GiB e máximo de 5 GiB. Esses limites permaneceram constantes entre as condições.
+
+A memória não foi utilizada como fator independente do experimento. Durante as janelas de medição, os registros não indicaram atividade de entrada ou saída de páginas de \textit{swap}, e a pressão de memória registrada por PSI permaneceu nula. Assim, as diferenças entre as condições foram examinadas principalmente sob a perspectiva da CPU.
+
+\subsection{Carga de Trabalho}
+
+A carga de trabalho foi baseada em um cenário ambiental inspirado no \textit{Farm workload} do Meterstick, que utiliza construções de fazendas de recursos e atividades de simulação do ambiente para produzir uma carga repetível \cite{eickhoff2023}.
+
+Foi utilizado um único mundo previamente preparado, contendo quatro módulos de produção e coleta automatizada de recursos. O cenário inclui atividade periódica de mecanismos de \textit{redstone} e processamento de entidades associado aos módulos. As atividades de coleta são automatizadas, evitando a necessidade de jogadores durante a execução.
+
+Os módulos permaneceram em uma região próxima ao \textit{spawn}, configurada para permanecer carregada. Não houve jogadores humanos nem ações de usuários durante a medição. Dessa forma, a carga aplicada ao servidor foi determinada pelo cenário previamente preparado e pela carga sintética executada no outro container.
+
+A cada execução, o mundo experimental foi restaurado a partir de uma cópia de referência, denominada \texttt{FarmWorld-experimental-baseline}. A semente registrada em \texttt{server.properties} foi \texttt{-392114485}. Essa restauração buscou manter equivalentes as condições iniciais do mundo entre as execuções.
+
+\subsection{Fatores e Condições Experimentais}
+
+Foram avaliadas seis condições experimentais, apresentadas na Tabela~\ref{tab:condicoes}.
+
+\begin{table}[ht]
+\centering
+\caption{Condições experimentais}
+\label{tab:condicoes}
+\begin{tabular}{llll}
+\hline
+\textbf{Cond.} & \textbf{Vizinho} & \textbf{Demanda} & \textbf{Limite} \\
+\hline
+B    & Não & --   & -- \\
+P50  & Sim & 50\% & -- \\
+P75  & Sim & 75\% & -- \\
+P100 & Sim & 100\% & -- \\
+M50  & Sim & 100\% & 50\% \\
+M75  & Sim & 100\% & 75\% \\
+\hline
+\end{tabular}
+\end{table}
+
+A condição B representa o \textit{baseline}, sem execução do \textit{noisy neighbor}. As condições P50, P75 e P100 representam níveis crescentes de demanda concorrente por CPU, sem aplicação de limites adicionais. Nas condições de mitigação M50 e M75, o \textit{noisy neighbor} foi executado com demanda de 100\%, mas teve seu consumo limitado, respectivamente, a 0,5 e 0,75 CPU.
+
+A carga sintética foi produzida pelo \texttt{stress-ng} utilizando um trabalhador de CPU e o método \texttt{int64}. Nas condições P50, P75 e P100, o parâmetro \texttt{--cpu-load} foi configurado em 50\%, 75\% e 100\%, respectivamente. Nas condições M50 e M75, a carga foi configurada em 100\% e o limite foi aplicado ao container por meio do Docker, refletido no arquivo \texttt{cpu.max} do \textit{cgroup}.
+
+Os valores efetivamente registrados para \texttt{cpu.max} foram \texttt{max 100000} nas condições sem quota, \texttt{50000 100000} em M50 e \texttt{75000 100000} em M75. As estatísticas de utilização do \textit{cgroup} foram utilizadas para confirmar a carga efetivamente exercida.
+
+\subsection{Variáveis e Métricas}
+
+A variável independente é o nível de competição por CPU provocado pelo \textit{noisy neighbor} e, nas condições de mitigação, o limite de CPU aplicado a ele.
+
+As principais variáveis dependentes são a duração individual dos \textit{ticks}, sua mediana, os percentis 95 (p95) e 99 (p99), além do \textit{Instability Ratio} (ISR). Também foi contabilizada a proporção de \textit{ticks} que excederam o orçamento nominal de 50 ms. O campo \texttt{time\_remaining\_ms}, fornecido pelo evento do Paper, foi utilizado como verificação complementar do prazo do \textit{tick}.
+
+O ISR foi calculado a partir da formulação de Eickhoff et al. \cite{eickhoff2023}:
+
+\begin{equation}
+ISR =
+\frac{
+\sum_{i=1}^{N_a}
+\left|
+\max(b,t_i)-\max(b,t_{i-1})
+\right|
+}{
+N_e \times 2b
+}
+\end{equation}
+
+em que $t_i$ representa a duração do $i$-ésimo \textit{tick}, $b=50$ ms representa o período nominal de um \textit{tick}, $N_a$ é o número efetivamente observado de \textit{ticks} e $N_e$ é o número esperado. Para a inicialização da sequência, foi utilizado $t_0=b$. Como cada janela teve 420 segundos de medição a 20 TPS, considerou-se $N_e=8400$. Valores maiores de ISR indicam maior variabilidade entre durações de \textit{ticks} consecutivos.
+
+Também foram coletadas métricas do sistema operacional, incluindo utilização de CPU, memória disponível, atividade de \textit{swap}, pressão de CPU e memória por PSI e estatísticas de utilização e \textit{throttling} dos containers. O coletor do sistema foi executado a cada 0,5 segundo (2 Hz).
+
+TPS e MSPT não foram utilizados como séries independentes na análise, pois a campanha definitiva preservou diretamente a duração de cada \textit{tick} e o tempo restante do orçamento do evento. Também não foi coletada latência de resposta de clientes, uma vez que não houve jogadores conectados durante as medições.
+
+\subsection{Ferramentas de Medição}
+
+A duração individual dos \textit{ticks} foi registrada por meio de um plugin desenvolvido para Paper, utilizando o evento \texttt{ServerTickEndEvent}, disponibilizado pela API para observação do final de cada \textit{tick} \cite{paperapi}. O plugin registrou em arquivos CSV o horário UTC, o identificador da execução, o número do \textit{tick}, sua duração e o tempo restante até o limite nominal.
+
+As métricas do sistema operacional foram coletadas por um script em Python executado a 2 Hz. Foram consultadas informações em interfaces de \texttt{/proc}, incluindo \texttt{/proc/pressure/cpu}, além de informações em \texttt{/sys/fs/cgroup}. A coleta incluiu utilização de CPU, memória, pressão de recursos e estatísticas de utilização e \textit{throttling} dos containers.
+
+Embora a instrumentação eBPF tenha sido prevista no planejamento, os eventos \texttt{sched\_wakeup} e \texttt{sched\_switch} não foram registrados na campanha definitiva. Por esse motivo, não foi possível medir diretamente o atraso de escalonamento da thread principal do servidor.
+
+\subsection{Procedimento Experimental}
+
+Cada execução teve duração nominal de nove minutos, divididos em dois minutos de aquecimento e sete minutos de medição. Durante o aquecimento, os dados não foram utilizados na análise principal, permitindo que o servidor estabilizasse seu comportamento antes do início da coleta. Após a medição, foi respeitado um intervalo de dez segundos antes da próxima execução.
+
+O período de sete minutos de medição corresponde a aproximadamente 8.400 \textit{ticks} esperados em um servidor operando a 20 TPS. Cada uma das seis condições foi executada dez vezes, totalizando 60 execuções. A ordem das condições foi aleatorizada dentro de cada bloco de seis execuções, formando dez blocos experimentais.
+
+Entre as execuções, o processo do Minecraft foi encerrado, o mundo foi restaurado a partir da cópia de referência e uma nova instância do servidor foi iniciada. O container do \textit{noisy neighbor} também foi recriado para remover limites residuais. Dessa forma, cada execução começou com um novo processo Java e um estado equivalente do mundo.
+
+A campanha definitiva foi executada em 3 de novembro de 2026. Todas as 60 execuções previstas foram concluídas. O servidor Minecraft foi encerrado após a coleta, preservando os arquivos de resultados.
+
+\subsection{Análise dos Dados}
+
+As métricas foram inicialmente calculadas por execução, de modo que cada execução completa constitua uma unidade experimental. Os \textit{ticks} individuais foram utilizados para calcular as métricas da execução, mas não foram tratados como repetições estatísticas independentes.
+
+Para cada execução foram calculados média, mediana, desvio-padrão amostral, p95, p99, máximo, proporção de \textit{ticks} acima de 50 ms e ISR. Os percentis foram calculados por interpolação linear sobre a distribuição empírica dos \textit{ticks} de cada execução. Para cada condição foram calculadas estatísticas descritivas das dez execuções. As diferenças globais entre as seis condições foram avaliadas pelo teste não paramétrico de Friedman, utilizando o número da repetição como bloco. O tamanho de efeito global foi resumido pelo coeficiente W de Kendall, calculado por $W=\chi^2/[n(k-1)]$, em que $n=10$ blocos e $k=6$ condições. Para as seis comparações pareadas planejadas por métrica, utilizou-se o teste bilateral de postos sinalizados de Wilcoxon, com valores-$p$ exatos e correção de Holm aplicada separadamente a cada métrica. Foram incluídas as cinco métricas de \textit{ticks}: mediana, p95, p99, ISR e proporção acima de 50 ms. Foi adotado nível de significância de 5\%.
+
+As comparações de interesse foram B com P50, P75 e P100, para examinar o efeito da carga concorrente; P50 com M50 e P75 com M75, para examinar os limites correspondentes; e P100 com M75, para comparar a condição de demanda máxima sem quota com uma condição limitada. As métricas de utilização de CPU, PSI e estatísticas dos \textit{cgroups} foram utilizadas como evidência auxiliar da carga efetivamente aplicada.
+
+\section{Resultados}
+
+\subsection{Integridade e Completude da Coleta}
+
+A campanha registrou 60 execuções, distribuídas em dez repetições para cada uma das seis condições. Foram produzidos 66.791 registros nos CSVs de métricas do sistema. A validação dos arquivos do plugin identificou 97 arquivos históricos de \textit{ticks}; destes, 60 corresponderam individualmente às execuções da campanha definitiva e foram utilizados na análise.
+
+Nas janelas de medição foram encontrados 505.320 registros válidos de \textit{ticks}. Cada execução apresentou entre 8.400 e 8.440 registros, com cobertura temporal entre aproximadamente 419,95 e 421,96 segundos. Não foram identificadas linhas inválidas, timestamps duplicados ou quebras na sequência de números dos \textit{ticks} dentro das janelas. O maior intervalo entre timestamps consecutivos observado em uma janela foi de aproximadamente 0,422 segundo.
+
+A variação no número de registros por execução decorre da diferença de precisão entre os horários de início e fim registrados no manifesto, com resolução de segundos, e os timestamps dos arquivos de \textit{ticks}, registrados com maior precisão. A validação considerou os limites temporais do manifesto e não identificou janelas com menos de 8.000 registros ou cobertura inferior a 400 segundos. A Tabela~\ref{tab:integridade_ticks} resume a completude e a cobertura das janelas por condição.
+
+\begin{table}[htbp]
+\centering
+\caption{Integridade dos registros de ticks por condição.}
+\label{tab:integridade_ticks}
+\scriptsize
+\begin{tabular}{lrrrrrr}
+\toprule
+Condição & Exec. & Registros & Ticks/exec. & Cobertura (s) & Lacunas & Duplicados \\
+\midrule
+B & 10 & 84\,299 & 8420--8440 & 420,95--421,95 & 0 & 0 \\
+P50 & 10 & 84\,220 & 8420--8440 & 420,94--421,95 & 0 & 0 \\
+P75 & 10 & 84\,240 & 8420--8440 & 420,89--421,95 & 0 & 0 \\
+P100 & 10 & 84\,220 & 8420--8440 & 420,94--421,95 & 0 & 0 \\
+M50 & 10 & 84\,161 & 8400--8440 & 419,95--421,96 & 0 & 0 \\
+M75 & 10 & 84\,180 & 8400--8440 & 419,95--421,95 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Carga de CPU Efetivamente Aplicada}
+
+As estatísticas dos \textit{cgroups} indicaram que a carga sintética atingiu valores próximos aos alvos definidos. A utilização média do container de estresse foi de aproximadamente 0,519 CPU em P50, 0,767 CPU em P75 e 1,014 CPU em P100. Nas condições limitadas, a utilização média foi de aproximadamente 0,499 CPU em M50 e 0,749 CPU em M75. Na condição B, não houve carga sintética.
+
+Os registros de \texttt{cpu.max} confirmaram a aplicação dos limites nas condições M50 e M75. A proporção de períodos do cgroup em que houve throttling foi próxima de 100\% em M50 e M75, conforme a Tabela~\ref{tab:verificacao_carga}. Em conjunto, esses dados indicam que o mecanismo de geração de carga e a configuração das quotas produziram os níveis de utilização esperados.
+
+A média do indicador \texttt{cpu\_some\_avg10} de PSI foi de aproximadamente 0,16\% em B, 2,11\% em P50, 2,18\% em P75, 0,92\% em P100, 40,31\% em M50 e 21,01\% em M75. Esses valores são apresentados como indicadores diagnósticos do sistema e não devem ser interpretados isoladamente como medida da espera da thread principal do Minecraft. A Figura~\ref{fig:cpu_efetiva} mostra a utilização efetiva do trabalhador de estresse, enquanto a Figura~\ref{fig:cpu_psi} apresenta a distribuição da pressão de CPU entre execuções.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figuras/fig_cpu_efetiva.pdf}
+\caption{Utilização efetiva da carga sintética de CPU, calculada pela variação do contador de CPU do cgroup em cada janela de medição. As barras representam média e desvio-padrão entre dez execuções.}
+\label{fig:cpu_efetiva}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figuras/fig_cpu_psi.pdf}
+\caption{Pressão de CPU do hospedeiro (PSI some avg10) durante as janelas de medição. Cada ponto representa uma execução; as caixas resumem a distribuição entre dez execuções.}
+\label{fig:cpu_psi}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Verificação da carga sintética e pressão de CPU (média $\pm$ desvio-padrão entre execuções).}
+\label{tab:verificacao_carga}
+\scriptsize
+\begin{tabular}{lrrr}
+\toprule
+Condição & Stress-ng (CPU) & CPU PSI avg10 (\%) & Períodos com throttling (\%) \\
+\midrule
+B & 0,000 $\pm$ 0,000 & 0,16 $\pm$ 0,02 & -- \\
+P50 & 0,519 $\pm$ 0,000 & 2,11 $\pm$ 0,06 & -- \\
+P75 & 0,767 $\pm$ 0,001 & 2,18 $\pm$ 0,04 & -- \\
+P100 & 1,014 $\pm$ 0,001 & 0,92 $\pm$ 0,10 & -- \\
+M50 & 0,499 $\pm$ 0,000 & 40,31 $\pm$ 0,80 & 99,96 $\pm$ 0,03 \\
+M75 & 0,749 $\pm$ 0,001 & 21,01 $\pm$ 0,74 & 99,83 $\pm$ 0,07 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Duração e Variabilidade dos Ticks}
+
+A Tabela~\ref{tab:metricas_ticks} apresenta as médias e os desvios-padrão da mediana, do p95 e do p99 calculados por execução. A Tabela~\ref{tab:estabilidade_ticks} complementa a análise com o ISR, a frequência de ticks acima de 50 ms e os máximos observados. A média das medianas individuais foi de 9,922 ms em B, 8,908 ms em P50, 8,858 ms em P75, 8,931 ms em P100, 9,406 ms em M50 e 9,085 ms em M75. Portanto, as condições com carga sintética apresentaram medianas menores que a condição de referência neste conjunto de dados. A Figura~\ref{fig:mediana_ticks} apresenta a distribuição dessas medianas entre as dez repetições.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figuras/fig_mediana_ticks.pdf}
+\caption{Distribuição da mediana da duração dos ticks calculada individualmente em cada execução. Os pontos representam as dez repetições de cada condição.}
+\label{fig:mediana_ticks}
+\end{figure}
+
+A média dos p95 calculados por execução foi de 15,311 ms em B, 14,100 ms em P50, 13,970 ms em P75, 14,531 ms em P100, 15,073 ms em M50 e 14,831 ms em M75. O comportamento dos percentis 95 também não apresenta o aumento generalizado previsto pela hipótese. As Figuras~\ref{fig:p95_ticks} e~\ref{fig:p99_ticks} apresentam a dispersão desses indicadores de cauda nas dez repetições de cada condição.
+
+Apesar das medianas e dos p95 relativamente próximos, foram observados valores extremos em algumas execuções. O maior \textit{tick} registrado foi de 377,554 ms em P75, enquanto os máximos agrupados foram de 82,453 ms em B, 92,053 ms em P50, 118,413 ms em P100, 206,290 ms em M50 e 140,529 ms em M75. Esses episódios pontuais mostram que medidas centrais e medidas de cauda devem ser analisadas em conjunto.
+
+A proporção de \textit{ticks} acima de 50 ms foi de 0,574\% em B, 0,501\% em P50, 0,502\% em P75, 0,338\% em P100, 0,468\% em M50 e 0,431\% em M75. A Figura~\ref{fig:ticks_acima_50ms} mostra a variação dessa proporção entre as dez execuções de cada condição. Nos 505.320 registros analisados, todos os valores de duração superiores a 50 ms coincidiram com valores negativos em \texttt{time\_remaining\_ms}, oferecendo uma verificação cruzada da classificação de atraso.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figuras/fig_p95_ticks.pdf}
+\caption{Distribuição do p95 da duração dos ticks calculado individualmente em cada execução. Os pontos representam as dez repetições de cada condição.}
+\label{fig:p95_ticks}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figuras/fig_p99_ticks.pdf}
+\caption{Distribuição do p99 da duração dos ticks calculado individualmente em cada execução. Os pontos representam as dez repetições de cada condição.}
+\label{fig:p99_ticks}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figuras/fig_ticks_acima_50ms.pdf}
+\caption{Proporção de ticks com duração superior a 50 ms em cada execução.}
+\label{fig:ticks_acima_50ms}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Medidas de tendência central e cauda da duração dos ticks por condição (média $\pm$ desvio-padrão entre dez execuções).}
+\label{tab:metricas_ticks}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Condição & Mediana (ms) & p95 (ms) & p99 (ms) \\
+\midrule
+B & 9,922 $\pm$ 0,118 & 15,311 $\pm$ 0,763 & 18,199 $\pm$ 0,985 \\
+P50 & 8,908 $\pm$ 0,225 & 14,100 $\pm$ 0,425 & 19,856 $\pm$ 1,230 \\
+P75 & 8,858 $\pm$ 0,131 & 13,970 $\pm$ 0,571 & 20,807 $\pm$ 1,783 \\
+P100 & 8,931 $\pm$ 0,263 & 14,531 $\pm$ 0,496 & 27,619 $\pm$ 1,105 \\
+M50 & 9,406 $\pm$ 0,500 & 15,073 $\pm$ 2,149 & 21,547 $\pm$ 2,857 \\
+M75 & 9,085 $\pm$ 0,332 & 14,831 $\pm$ 1,137 & 24,737 $\pm$ 2,749 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Métricas complementares de estabilidade dos ticks por condição. Os valores são médias $\pm$ desvio-padrão por execução, exceto o máximo observado.}
+\label{tab:estabilidade_ticks}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Condição & Ticks $>50$ ms (\%) & ISR ($\times 10^{-3}$) & Máx. observado (ms) \\
+\midrule
+B & 0,574 $\pm$ 0,033 & 2,554 $\pm$ 0,267 & 82,45 \\
+P50 & 0,501 $\pm$ 0,065 & 1,053 $\pm$ 0,325 & 92,05 \\
+P75 & 0,502 $\pm$ 0,061 & 1,157 $\pm$ 0,514 & 377,55 \\
+P100 & 0,338 $\pm$ 0,088 & 0,520 $\pm$ 0,296 & 118,41 \\
+M50 & 0,468 $\pm$ 0,065 & 1,535 $\pm$ 0,443 & 206,29 \\
+M75 & 0,431 $\pm$ 0,079 & 1,125 $\pm$ 0,372 & 140,53 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Instability Ratio e Testes Estatísticos}
+
+O ISR foi calculado individualmente para cada execução, utilizando $b=50$ ms, $N_e=8400$ e $t_0=b$. A Figura~\ref{fig:isr_ticks} apresenta a distribuição dessa métrica entre as repetições. A média do ISR foi de 0,002554 em B, 0,001053 em P50, 0,001157 em P75, 0,000520 em P100, 0,001535 em M50 e 0,001125 em M75. Em todas as condições, os valores ficaram próximos de zero, indicando que, na maior parte da sequência, os períodos entre \textit{ticks} permaneceram próximos do comportamento nominal, embora tenham ocorrido picos isolados.
+
+O teste de Friedman identificou diferenças globais entre as seis condições para a mediana dos \textit{ticks} ($\chi^2(5)=32,69$; $p=4,34\times10^{-6}$), para o p95 ($\chi^2(5)=15,83$; $p=0,00735$) e para o ISR ($\chi^2(5)=35,20$; $p=1,37\times10^{-6}$). Para o p99, também foi observada diferença global ($\chi^2(5)=34,29$; $p=2,09\times10^{-6}$). A Tabela~\ref{tab:friedman} reúne os resultados globais e os respectivos tamanhos de efeito W de Kendall.
+
+Nas comparações pareadas planejadas da mediana, com correção de Holm, B apresentou valores superiores a P50, P75 e P100 ($p_{ajustado}=0,0117$ para cada comparação). Para o p95, B também apresentou valores superiores a P50 e P75 ($p_{ajustado}=0,0117$), mas não houve diferença ajustada entre B e P100 ($p_{ajustado}=0,3359$). Nenhuma comparação pareada planejada entre as condições com e sem quota correspondentes apresentou diferença ajustada no p95. A comparação entre P50 e M50 também indicou diferença ($p_{ajustado}=0,0176$), com mediana maior em M50. A diferença entre P75 e M75 não permaneceu significativa após a correção ($p_{ajustado}=0,0742$), assim como a comparação entre P100 e M75 ($p_{ajustado}=0,3223$).
+
+As comparações pareadas planejadas para as cinco métricas estão detalhadas nas Tabelas~\ref{tab:pareadas_cauda} e~\ref{tab:pareadas_estabilidade}. Para o ISR, as comparações entre B e P50, P75 e P100 indicaram valores maiores em B após a correção de Holm ($p_{ajustado}=0,0117$). A comparação entre P100 e M75 também apresentou diferença ajustada ($p_{ajustado}=0,0410$), com ISR maior em M75. Esses resultados devem ser interpretados como diferenças entre as condições experimentais observadas, e não como evidência de que a carga sintética melhora o desempenho do servidor.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figuras/fig_isr_ticks.pdf}
+\caption{Distribuição do ISR por execução. O ISR foi calculado com referência nominal de 50 ms e 8.400 ticks esperados.}
+\label{fig:isr_ticks}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Testes globais de Friedman entre as seis condições (dez blocos), com tamanho de efeito W de Kendall.}
+\label{tab:friedman}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Métrica & $\chi^2$ & gl & $p$ & $W$ de Kendall \\
+\midrule
+Mediana dos ticks & 32,69 & 5 & $4,34\times 10^{-6}$ & 0,654 \\
+p95 dos ticks & 15,83 & 5 & 0,00735 & 0,317 \\
+p99 dos ticks & 34,29 & 5 & $2,09\times 10^{-6}$ & 0,686 \\
+ISR & 35,20 & 5 & $1,37\times 10^{-6}$ & 0,704 \\
+Ticks $>50$ ms & 29,01 & 5 & $2,31\times 10^{-5}$ & 0,580 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Comparações pareadas planejadas (Wilcoxon bilateral) para mediana, p95 e p99, com valores-$p$ ajustados pelo método de Holm. A diferença é a média de A menos B entre os dez blocos.}
+\label{tab:pareadas_cauda}
+\scriptsize
+\begin{tabular}{llrr}
+\toprule
+Métrica & Comparação & Diferença média (A--B) & $p_{\mathrm{Holm}}$ \\
+\midrule
+Mediana (ms) & B--P50 & 1,013 & 0,0117 \\
+Mediana (ms) & B--P75 & 1,064 & 0,0117 \\
+Mediana (ms) & B--P100 & 0,991 & 0,0117 \\
+Mediana (ms) & P50--M50 & -0,497 & 0,0176 \\
+Mediana (ms) & P75--M75 & -0,227 & 0,0742 \\
+Mediana (ms) & P100--M75 & -0,154 & 0,3223 \\
+\addlinespace
+p95 (ms) & B--P50 & 1,212 & 0,0117 \\
+p95 (ms) & B--P75 & 1,341 & 0,0117 \\
+p95 (ms) & B--P100 & 0,780 & 0,3359 \\
+p95 (ms) & P50--M50 & -0,974 & 0,5508 \\
+p95 (ms) & P75--M75 & -0,860 & 0,3359 \\
+p95 (ms) & P100--M75 & -0,300 & 0,9219 \\
+\addlinespace
+p99 (ms) & B--P50 & -1,658 & 0,0742 \\
+p99 (ms) & B--P75 & -2,608 & 0,0684 \\
+p99 (ms) & B--P100 & -9,420 & 0,0117 \\
+p99 (ms) & P50--M50 & -1,691 & 0,1055 \\
+p99 (ms) & P75--M75 & -3,931 & 0,0684 \\
+p99 (ms) & P100--M75 & 2,882 & 0,0684 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Comparações pareadas planejadas (Wilcoxon bilateral) para ISR e proporção de ticks acima de 50 ms, com valores-$p$ ajustados pelo método de Holm. Para a proporção, a diferença está em pontos percentuais; para ISR, em $10^{-3}$.}
+\label{tab:pareadas_estabilidade}
+\scriptsize
+\begin{tabular}{llrr}
+\toprule
+Métrica & Comparação & Diferença média (A--B) & $p_{\mathrm{Holm}}$ \\
+\midrule
+ISR ($\times 10^{-3}$) & B--P50 & 1,5007 & 0,0117 \\
+ISR ($\times 10^{-3}$) & B--P75 & 1,3966 & 0,0117 \\
+ISR ($\times 10^{-3}$) & B--P100 & 2,0340 & 0,0117 \\
+ISR ($\times 10^{-3}$) & P50--M50 & -0,4813 & 0,0977 \\
+ISR ($\times 10^{-3}$) & P75--M75 & 0,0325 & 0,8457 \\
+ISR ($\times 10^{-3}$) & P100--M75 & -0,6049 & 0,0410 \\
+\addlinespace
+Ticks $>50$ ms (p.p.) & B--P50 & 0,073 & 0,0586 \\
+Ticks $>50$ ms (p.p.) & B--P75 & 0,072 & 0,0781 \\
+Ticks $>50$ ms (p.p.) & B--P100 & 0,236 & 0,0117 \\
+Ticks $>50$ ms (p.p.) & P50--M50 & 0,033 & 0,3750 \\
+Ticks $>50$ ms (p.p.) & P75--M75 & 0,071 & 0,1113 \\
+Ticks $>50$ ms (p.p.) & P100--M75 & -0,093 & 0,1211 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+
+\section{Discussão}
+
+Os resultados permitem responder preliminarmente à questão de pesquisa. Na configuração avaliada, o aumento da carga sintética de CPU não produziu aumento generalizado na duração dos \textit{ticks}. Ao contrário, as medianas e os p95 das condições P50, P75 e P100 foram inferiores aos valores observados no \textit{baseline}. Portanto, a hipótese de que o aumento da concorrência por CPU elevaria necessariamente a duração típica e a variabilidade dos \textit{ticks} não foi confirmada pelos dados desta campanha.
+
+A aplicação das quotas foi efetiva no nível do container do \textit{noisy neighbor}: as condições M50 e M75 apresentaram utilização média próxima de 0,5 e 0,75 CPU, respectivamente. Entretanto, a redução da cota não produziu uma melhoria consistente nas métricas da aplicação em comparação com as condições sem quota correspondentes. Em particular, M50 apresentou mediana maior que P50, enquanto as comparações P75--M75 e P100--M75 não apresentaram diferenças ajustadas significativas para a mediana.
+
+Uma explicação plausível para a ausência de degradação típica é que o trabalhador único do \texttt{stress-ng} e a thread principal do Minecraft puderam ser escalonados em CPUs lógicos distintos. Embora ambos compartilhassem o conjunto de CPUs 0 e 1, o trabalhador não recebeu afinidade individual a um CPU específico. Assim, o desenho não forçou contenção contínua no mesmo CPU lógico. Como não foram coletados eventos eBPF, não é possível confirmar essa hipótese diretamente.
+
+Os indicadores de PSI mostram que houve pressão de CPU, especialmente nas condições com quota M50 e M75. Contudo, essa pressão não se converteu em aumento sistemático das durações típicas dos \textit{ticks}. Isso reforça a importância de distinguir a pressão agregada do sistema da espera experimentada especificamente pela thread principal da aplicação.
+
+Os resultados extremos também merecem atenção. Embora a frequência de \textit{ticks} acima de 50 ms tenha permanecido abaixo de 0,6\% em todas as condições, ocorreram picos de duração de até 377,554 ms. O p99 e o ISR capturam aspectos que não são plenamente representados pela mediana ou pelo p95. Assim, a leitura conjunta das métricas indica que o comportamento típico permaneceu estável, mas ainda houve eventos isolados de atraso. As comparações pareadas também revelam direções distintas nas caudas: o p99 foi maior em P100 do que em B, enquanto a proporção de \textit{ticks} acima de 50 ms foi maior em B do que em P100. Portanto, não há uma única direção de efeito que resuma todas as medidas de cauda.
+
+Em resposta à questão de mitigação, os dados demonstram que o limite de CPU controlou a utilização do container de estresse, mas não demonstram que esse controle tenha reduzido de forma consistente o impacto sobre os \textit{ticks}. A conclusão preliminar é, portanto, que a quota foi efetiva como mecanismo de contenção do consumo de CPU do vizinho, mas seu benefício para a aplicação-alvo não foi evidenciado de maneira consistente no cenário testado.
+
+\section{Ameaças à Validação}
+
+\textbf{Validade interna.} O experimento foi realizado em um único hospedeiro. Embora as condições tenham sido aleatorizadas dentro de blocos e o estado do mundo tenha sido restaurado a cada execução, variações de frequência, temperatura, escalonamento e outras atividades do sistema podem ter influenciado as medições. Não foram incluídas séries temporais de temperatura e frequência da CPU na base final. Além disso, a instrumentação eBPF prevista não foi coletada, impedindo observar diretamente a espera da thread principal na fila de execução.
+
+\textbf{Validade de construção.} A duração dos \textit{ticks}, o p95, o p99 e o ISR são indicadores de desempenho temporal do servidor, mas não medem diretamente a experiência percebida por jogadores. Como não houve clientes conectados, não foi medida latência de resposta de ponta a ponta. TPS e MSPT também não foram obtidos como séries independentes; a avaliação utilizou a duração individual dos \textit{ticks} e o campo \texttt{time\_remaining\_ms}.
+
+\textbf{Validade externa.} O cenário utilizou uma versão específica do Paper (1.16.4), Java 11, um único tipo de hospedeiro e um mundo inspirado em fazendas automatizadas. Os resultados não podem ser generalizados automaticamente para outras versões do Minecraft, outros servidores, outros processadores, ambientes em nuvem ou padrões distintos de carga.
+
+\textbf{Validade estatística.} Foram realizadas dez repetições por condição. Embora esse número permita comparar os blocos experimentais por testes não paramétricos, a quantidade de repetições ainda é limitada. Os \textit{ticks} individuais não foram tratados como observações independentes, evitando pseudorreplicação. As comparações pareadas foram ajustadas pelo método de Holm separadamente para cada métrica; portanto, a correção não controla a multiplicidade conjunta entre as cinco famílias de métricas. Os resultados pareados devem ser considerados no contexto do número reduzido de blocos, da variabilidade entre execuções e dessa estratégia de ajuste.
+
+\textbf{Instrumentação.} O coletor de sistema operou a 2 Hz, resolução adequada para tendências de recursos, mas que pode não capturar eventos de curta duração. O plugin registra diretamente a duração dos \textit{ticks}; entretanto, a própria instrumentação pode introduzir algum custo, ainda que os registros sejam acumulados e gravados em intervalos. A precisão em segundos dos horários no manifesto também produz pequenas variações no número de registros incluídos no recorte temporal, sem indicar perda de continuidade.
+
+\section{Conclusões}
+
+Este trabalho avaliou o impacto de um \textit{noisy neighbor} baseado em carga sintética de CPU sobre o desempenho de um servidor Minecraft containerizado, além de examinar o uso de limites de CPU por meio do \textit{cgroups v2}. A campanha definitiva foi concluída com 60 execuções, dez para cada uma das seis condições experimentais.
+
+A validação identificou 505.320 registros de \textit{ticks} nas janelas de medição e 66.791 amostras de métricas do sistema. Os arquivos apresentaram continuidade temporal, sem linhas inválidas, timestamps duplicados ou quebras na sequência dos números dos \textit{ticks}. As estatísticas dos \textit{cgroups} confirmaram que as cargas sintéticas e as quotas produziram níveis de utilização próximos aos valores planejados.
+
+Apesar da aplicação efetiva da carga, as condições P50, P75 e P100 não apresentaram aumento generalizado das medianas ou dos percentis 95 em relação ao \textit{baseline}. Os testes estatísticos identificaram diferenças entre as condições, mas a direção das diferenças não correspondeu à hipótese inicial de degradação típica causada pelo aumento da carga. As condições com quota também não demonstraram melhoria consistente nas métricas dos \textit{ticks}. Como nuance, a comparação B--P100 indicou p99 maior em P100, mas a proporção de \textit{ticks} acima de 50 ms foi maior em B. A análise das caudas, portanto, não sustenta uma conclusão uniforme de melhora ou piora sob carga.
+
+Assim, a resposta preliminar à questão de pesquisa é que, no ambiente e na configuração avaliados, a concorrência sintética por CPU não produziu a degradação típica esperada na duração dos \textit{ticks}. A limitação de CPU controlou o consumo do container vizinho, mas não foi possível demonstrar um benefício consistente para a aplicação-alvo. A ausência de rastreamento eBPF impede determinar se a thread principal do Minecraft efetivamente disputou o mesmo CPU lógico com o trabalhador do \texttt{stress-ng} durante as janelas de medição.
+
+Como continuidade, recomenda-se realizar uma campanha complementar com afinidade de CPU controlada, garantindo competição direta entre o trabalhador de estresse e a thread principal, e registrar eventos de escalonamento por eBPF. Essa extensão permitiria distinguir a ausência de contenção efetiva de uma eventual resiliência do servidor à carga concorrente. Os resultados atuais fornecem uma base experimental documentada, acompanhada dos dados brutos e dos resultados derivados, para inspeção e para orientar novas execuções do cenário.
+
+\section{Disponibilidade dos Dados e Artefatos}
+
+O código-fonte dos scripts de coleta e validação, o plugin de instrumentação Paper, as configurações Docker, o projeto LaTeX do artigo, as figuras, as tabelas e a documentação para reprodução estão disponíveis no repositório GitHub do projeto: \url{https://github.com/jairoccj/projeto-noisy-neighbour}.
+
+Os dados brutos e derivados da campanha definitiva \texttt{full\_20261103T010714Z} estão disponibilizados no arquivo \texttt{dados\_suplementares\_noisy\_neighbor.zip}, anexado à Release \texttt{v1.0.0}. O pacote contém o manifesto das 60 execuções, os CSVs de métricas do sistema, os logs de carga do \texttt{stress-ng}, as configurações por execução, os 60 CSVs de ticks e os arquivos derivados utilizados nas tabelas e nos testes estatísticos. O mundo-base \texttt{FarmWorld-experimental-baseline}, necessário para preparar novas execuções, é disponibilizado separadamente como \texttt{FarmWorld-experimental-baseline.zip}. Os arquivos de checksum SHA-256 acompanham os dois pacotes para verificação de integridade.
+
+Os arquivos estão disponíveis na GitHub Release do projeto: \url{https://github.com/jairoccj/projeto-noisy-neighbour/releases/tag/v1.0.0}.
+
+\bibliographystyle{sbc}
+\bibliography{referencias}
+
+\end{document}

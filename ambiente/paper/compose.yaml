@@ -1,0 +1,36 @@
+services:
+  minecraft:
+    image: eclipse-temurin:11-jre-jammy
+    container_name: so-noisy-neighbor-minecraft
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: /data
+    command:
+      - java
+      - -Xms2G
+      - -Xmx5G
+      - "-Xlog:gc*,safepoint:file=/data/logs/gc-%t.log:time,uptime,level,tags:filecount=5,filesize=20M"
+      - -jar
+      - /opt/paper/paper.jar
+      - nogui
+    volumes:
+      - ./data:/data
+      - ./paper-1.16.4-416.jar:/opt/paper/paper.jar:ro
+    ports:
+      - "127.0.0.1:25565:25565"
+    cpuset: "0,1"
+    mem_limit: 7g
+    memswap_limit: 7g
+    init: true
+    stop_grace_period: 60s
+
+  noisy-neighbor:
+    build:
+      context: .
+      dockerfile: Dockerfile.stress
+    image: so-noisy-neighbor-stress:local
+    container_name: so-noisy-neighbor-stress
+    cpuset: "0,1"
+    mem_limit: 1g
+    memswap_limit: 1g
+    init: true
+    command: ["sleep", "infinity"]

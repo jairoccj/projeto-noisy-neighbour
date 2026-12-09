@@ -1,0 +1,6 @@
+metric,label,chi2,df,p_value
+median_ms,Mediana dos ticks,32.68571429,5,4.344739326e-06
+p95_ms,p95 dos ticks,15.82857143,5,0.007350940789
+p99_ms,p99 dos ticks,34.28571429,5,2.08862378e-06
+isr,ISR,35.2,5,1.372502302e-06
+over50_pct,Ticks > 50 ms,29.01146132,5,2.306784693e-05

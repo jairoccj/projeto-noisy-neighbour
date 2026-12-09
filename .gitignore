@@ -1,0 +1,78 @@
+# ==================================================
+# AMBIENTES VIRTUAIS E ARQUIVOS GERADOS
+# ==================================================
+
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Compilação Java / Maven
+**/target/
+*.class
+
+# Logs e arquivos temporários
+*.log
+*.tmp
+*.bak
+*.backup
+*.bak-*
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+
+# ==================================================
+# AMBIENTE MINECRAFT / PAPER
+# ==================================================
+
+# Dados gerados pelo servidor
+/ambiente/paper/data/
+
+# Binários e instaladores locais
+/ambiente/paper/*.jar
+/ambiente/paper/*.deb
+
+# Backups de configurações
+/ambiente/paper/*.bak*
+
+
+# ==================================================
+# RECURSOS EXTERNOS E MUNDOS
+# ==================================================
+
+# Checkout completo do Meterstick (terceiro)
+/recursos/meterstick/Meterstick-repo-oficial/
+
+# Mundos de teste, snapshots e cópias de segurança
+/recursos/meterstick/FarmWorld-*/
+/recursos/meterstick/world-paper-*/
+
+# Arquivos de bloqueio do Minecraft
+**/session.lock
+
+
+# ==================================================
+# RESULTADOS INTERMEDIÁRIOS E CAMPANHAS ANTIGAS
+# ==================================================
+
+# Campanhas automatizadas e dados brutos locais
+/resultados/automacao/
+/resultados/brutos/
+
+# Backups de mundos e restaurações
+/resultados/backup-*/
+
+
+# ==================================================
+# ARQUIVOS DA GITHUB RELEASE
+# ==================================================
+
+# Os ZIPs e seus checksums serão anexados à Release,
+# não enviados no histórico normal do Git.
+/release_assets/*.zip
+/release_assets/*.zip.sha256.txt
