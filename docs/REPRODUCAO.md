@@ -140,7 +140,27 @@ A unidade experimental é a execução, não cada tick isolado. As métricas por
 
 A análise do artigo aplica Friedman às seis condições usando a repetição como bloco (`n = 10`, `k = 6`), calcula `W` de Kendall e executa seis comparações pareadas planejadas por métrica com Wilcoxon bilateral e correção de Holm separadamente por métrica. Os resultados derivados estão em `tabelas/` e no pacote suplementar.
 
-**Limitação de reprodutibilidade analítica:** o inventário não identificou um script independente que regenere automaticamente todas as métricas e os testes estatísticos a partir dos CSVs brutos. Assim, os dados e os resultados derivados são disponibilizados, mas a geração integral das tabelas e testes ainda não está automatizada neste repositório. Não afirmar o contrário sem incorporar esse código.
+### 9.1. Recalcular e validar a análise estatística publicada
+
+O repositório inclui `scripts/analise/validar_testes_estatisticos.py`. O programa lê o manifesto e os 60 CSVs de ticks do pacote suplementar, recorta cada arquivo pelos horários `start_utc` e `end_utc`, recalcula por execução a mediana, p95, p99, proporção de ticks acima de 50 ms e ISR, e compara essas métricas com `tabelas/metricas_por_execucao.csv`. Em seguida, recalcula Friedman, W de Kendall, as seis comparações pareadas planejadas por métrica e a correção de Holm.
+
+Instale a dependência e coloque o ZIP suplementar em `release_assets/` (ou passe outro caminho com `--supplement`):
+
+```bash
+python3 -m pip install -r requirements-analise.txt
+python3 scripts/analise/validar_testes_estatisticos.py
+```
+
+O relatório e os CSVs recalculados serão salvos em `resultados/validacao_estatistica/`. Para indicar explicitamente outro pacote suplementar:
+
+```bash
+python3 scripts/analise/validar_testes_estatisticos.py \
+  --supplement /caminho/para/dados_suplementares_noisy_neighbor.zip
+```
+
+**Ressalva conhecida:** a validação reproduz as métricas por execução e os cinco testes globais de Friedman/Kendall W. Em uma comparação pareada da proporção de ticks acima de 50 ms (P50--M50), a enumeração exata dos sinais sobre os valores recalculados dos ticks resulta em W=17,5, p=0,333984 e p de Holm=0,333984, enquanto a tabela publicada registra W=18, p=0,375 e p de Holm=0,375. As duas versões permanecem não significativas a 5%; portanto, essa diferença não altera a interpretação nem a conclusão do artigo. O relatório sinaliza essa divergência, em vez de ocultá-la.
+
+O programa valida a cadeia principal de métricas de ticks e inferência estatística. Ele não regenera automaticamente todas as figuras, tabelas descritivas ou o PDF LaTeX.
 
 ## 10. Limitações que devem permanecer documentadas
 

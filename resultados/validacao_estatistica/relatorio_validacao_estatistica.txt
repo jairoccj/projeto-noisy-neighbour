@@ -1,0 +1,24 @@
+VALIDAÇÃO INDEPENDENTE DOS TESTES ESTATÍSTICOS — SO-NOISY-NEIGHBOR
+Raiz do projeto: /home/jairoccj/Downloads/projeto-noisy-neighbour
+Saída: /home/jairoccj/Downloads/projeto-noisy-neighbour/resultados/validacao_estatistica
+
+MÉTODO
+- Métricas por execução recalculadas dos CSVs brutos, nas janelas start_utc/end_utc do manifesto.
+- Percentis com interpolação linear; ISR com b=50 ms, Ne=8400 e t0=b.
+- Friedman em blocos (repetition), seguido de W de Kendall = chi2/[n(k-1)].
+- Wilcoxon pareado bilateral exato por enumeração de sinais; zeros removidos; empates com postos médios.
+- Holm aplicado separadamente às seis comparações planejadas de cada métrica.
+
+VERIFICAÇÕES
+OK/INFO: Tabela métrica por execução: 60 linhas
+OK/INFO: Arquivos de ticks auditados: 60
+OK/INFO: Total de ticks nas janelas: 505.320
+OK/INFO: Métricas estatísticas auditadas: 5
+OK/INFO: Comparações pareadas recalculadas: 30
+
+AVISOS: 1
+AVISO: Wilcoxon/Holm over50_pct/P50--M50: W: recalculado=17.5; publicado=18; p_raw: recalculado=0.333984375; publicado=0.375; p_holm: recalculado=0.333984375; publicado=0.375. A decisão a 5% não muda.
+
+ERROS: 0
+
+RESULTADO: PASSOU COM RESSALVAS; dados e testes globais conferem, mas revise as divergências pareadas listadas.

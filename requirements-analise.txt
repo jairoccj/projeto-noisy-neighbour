@@ -1,0 +1,2 @@
+# Dependência para calcular os p-valores assintóticos do teste de Friedman.
+scipy>=1.11,<2

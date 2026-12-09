@@ -6,7 +6,7 @@ Repositório do projeto de Sistemas Operacionais que avalia competição por CPU
 
 - **Artigo final:** [`artigo/artigo-final.pdf`](artigo/artigo-final.pdf).
 - **Projeto LaTeX/Overleaf:** [`artigo/`](artigo/), incluindo `main.tex`, bibliografia, estilos SBC e figuras usadas no PDF.
-- **Código:** [`scripts/`](scripts/) e configurações Docker em [`ambiente/paper/`](ambiente/paper/).
+- **Código:** [`scripts/`](scripts/), incluindo coleta, validação estrutural e validação estatística, e configurações Docker em [`ambiente/paper/`](ambiente/paper/).
 - **Gráficos e tabelas:** figuras em `artigo/figuras/` e tabelas/CSVs derivados em [`tabelas/`](tabelas/).
 - **Documentação de reprodução:** [`docs/REPRODUCAO.md`](docs/REPRODUCAO.md).
 - **Dados da campanha:** disponibilizados como assets da GitHub Release, não no histórico Git.
@@ -42,14 +42,12 @@ Depois de publicada a Release `v1.0.0`, baixe nela os assets:
 - `FarmWorld-experimental-baseline.zip`: mundo-base necessário para preparar uma nova execução experimental.
 - `SHA256SUMS.txt` (ou os arquivos `.sha256.txt`): hashes para verificar os ZIPs baixados.
 
-O diretório `release_assets/` contém localmente os arquivos que serão anexados à Release. Eles são intencionalmente ignorados pelo Git. Consulte [`docs/CRIAR_RELEASE_GITHUB.md`](docs/CRIAR_RELEASE_GITHUB.md).
-
-**Link da Release (tag planejada `v1.0.0`):** https://github.com/jairoccj/projeto-noisy-neighbour/releases/tag/v1.0.0. O endereço ficará ativo assim que a Release for publicada.
+**Link da Release:** https://github.com/jairoccj/projeto-noisy-neighbour/releases/tag/v1.0.0.
 
 ## Reprodução
 
 Leia [`docs/REPRODUCAO.md`](docs/REPRODUCAO.md) antes de preparar o ambiente. O modo `--pilot` executa um piloto curto. O modo `--full` inicia uma nova campanha de 60 execuções e leva aproximadamente 9 h 10 min, sem contar preparação. Não execute `--full` para validar os dados históricos já publicados.
 
-## Limite da reprodução analítica
+## Validação da análise estatística
 
-O repositório contém os dados brutos da campanha e as tabelas/CSVs derivados apresentados no artigo. O inventário não identificou um script independente que regenere automaticamente todas as métricas e testes estatísticos (Friedman, Wilcoxon e Holm) a partir dos CSVs brutos. Portanto, não se afirma que toda a cadeia de análise esteja automatizada; essa limitação está registrada na documentação.
+O script `scripts/analise/validar_testes_estatisticos.py` recalcula, a partir dos 60 CSVs brutos de ticks e do manifesto, as métricas por execução (mediana, p95, p99, ISR e proporção acima de 50 ms) e os testes Friedman/Kendall W e Wilcoxon/Holm. As instruções e a ressalva identificada na comparação P50--M50 da proporção acima de 50 ms estão em [`docs/REPRODUCAO.md`](docs/REPRODUCAO.md). O programa valida a cadeia principal de inferência, mas não regenera todas as figuras, tabelas descritivas ou o PDF LaTeX.
